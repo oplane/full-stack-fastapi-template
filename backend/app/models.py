@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import datetime, timezone
 
@@ -106,6 +107,57 @@ class ItemPublic(ItemBase):
 class ItemsPublic(SQLModel):
     data: list[ItemPublic]
     count: int
+
+
+def generate_share_token() -> str:
+    """Generate a URL-safe token for shared links."""
+    return secrets.token_urlsafe(32)
+
+
+# Shared link for items
+class SharedLink(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    item_id: uuid.UUID = Field(foreign_key="item.id", nullable=False, ondelete="CASCADE")
+    token: str = Field(
+        default_factory=generate_share_token, unique=True, index=True, max_length=255
+    )
+    created_by: uuid.UUID = Field(foreign_key="user.id", nullable=False)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    expires_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    item: Item | None = Relationship()
+
+
+# Properties to receive on shared link creation
+class SharedLinkCreate(SQLModel):
+    expires_in_hours: int | None = Field(default=None, ge=1, le=8760)
+
+
+# Properties to return via API
+class SharedLinkPublic(SQLModel):
+    id: uuid.UUID
+    token: str
+    item_id: uuid.UUID
+    created_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class SharedLinksPublic(SQLModel):
+    data: list[SharedLinkPublic]
+    count: int
+
+
+# Properties to return for public shared item view
+class SharedItemPublic(SQLModel):
+    title: str
+    description: str | None = None
+    owner_name: str | None = None
+    shared_at: datetime | None = None
 
 
 # Generic message

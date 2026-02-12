@@ -1,10 +1,11 @@
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlmodel import Session, select
 
 from app.core.security import get_password_hash, verify_password
-from app.models import Item, ItemCreate, User, UserCreate, UserUpdate
+from app.models import Item, ItemCreate, SharedLink, User, UserCreate, UserUpdate
 
 
 def create_user(*, session: Session, user_create: UserCreate) -> User:
@@ -66,3 +67,32 @@ def create_item(*, session: Session, item_in: ItemCreate, owner_id: uuid.UUID) -
     session.commit()
     session.refresh(db_item)
     return db_item
+
+
+def create_shared_link(
+    *,
+    session: Session,
+    item_id: uuid.UUID,
+    created_by: uuid.UUID,
+    expires_at: datetime | None = None,
+) -> SharedLink:
+    """Create a shared link for an item."""
+    db_link = SharedLink(
+        item_id=item_id,
+        created_by=created_by,
+        expires_at=expires_at,
+    )
+    session.add(db_link)
+    session.commit()
+    session.refresh(db_link)
+    return db_link
+
+
+def get_shared_link_by_token(*, session: Session, token: str) -> SharedLink | None:
+    """Retrieve a shared link by its token, including the related item."""
+    statement = select(SharedLink).where(SharedLink.token == token)
+    link = session.exec(statement).first()
+    if link and link.expires_at:
+        if link.expires_at < datetime.now(timezone.utc):
+            return None
+    return link
