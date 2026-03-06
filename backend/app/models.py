@@ -94,6 +94,9 @@ class Item(ItemBase, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
     owner: User | None = Relationship(back_populates="items")
+    attachments: list["Attachment"] = Relationship(
+        back_populates="item", cascade_delete=True
+    )
 
 
 # Properties to return via API, id is always required
@@ -127,3 +130,36 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Attachment models
+class AttachmentBase(SQLModel):
+    filename: str = Field(max_length=255)
+    content_type: str = Field(max_length=100)
+    size: int
+
+
+class Attachment(AttachmentBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    storage_path: str = Field(max_length=512)
+    item_id: uuid.UUID = Field(
+        foreign_key="item.id", nullable=False, ondelete="CASCADE"
+    )
+    item: Item | None = Relationship(back_populates="attachments")
+    uploaded_by: uuid.UUID = Field(foreign_key="user.id", nullable=False)
+
+
+class AttachmentPublic(AttachmentBase):
+    id: uuid.UUID
+    item_id: uuid.UUID
+    uploaded_by: uuid.UUID
+    created_at: datetime | None = None
+
+
+class AttachmentsPublic(SQLModel):
+    data: list[AttachmentPublic]
+    count: int
