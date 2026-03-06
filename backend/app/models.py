@@ -1,3 +1,5 @@
+import enum
+import secrets
 import uuid
 from datetime import datetime, timezone
 
@@ -94,6 +96,12 @@ class Item(ItemBase, table=True):
         foreign_key="user.id", nullable=False, ondelete="CASCADE"
     )
     owner: User | None = Relationship(back_populates="items")
+    shares: list["ItemShare"] = Relationship(
+        back_populates="item", cascade_delete=True
+    )
+    share_links: list["ShareLink"] = Relationship(
+        back_populates="item", cascade_delete=True
+    )
 
 
 # Properties to return via API, id is always required
@@ -127,3 +135,89 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Sharing models
+class SharePermission(str, enum.Enum):
+    READ = "read"
+    EDIT = "edit"
+
+
+class ItemShareBase(SQLModel):
+    permission: SharePermission = SharePermission.READ
+
+
+class ItemShareCreate(ItemShareBase):
+    shared_with_email: EmailStr = Field(max_length=255)
+
+
+class ItemShare(ItemShareBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    item_id: uuid.UUID = Field(
+        foreign_key="item.id", nullable=False, ondelete="CASCADE"
+    )
+    item: Item | None = Relationship(back_populates="shares")
+    shared_with_id: uuid.UUID = Field(
+        foreign_key="user.id", nullable=False, ondelete="CASCADE"
+    )
+    shared_by_id: uuid.UUID = Field(foreign_key="user.id", nullable=False)
+
+
+class ItemSharePublic(ItemShareBase):
+    id: uuid.UUID
+    item_id: uuid.UUID
+    shared_with_id: uuid.UUID
+    shared_by_id: uuid.UUID
+    created_at: datetime | None = None
+
+
+class ItemSharesPublic(SQLModel):
+    data: list[ItemSharePublic]
+    count: int
+
+
+class ShareLinkBase(SQLModel):
+    permission: SharePermission = SharePermission.READ
+    expires_at: datetime | None = None
+
+
+class ShareLinkCreate(ShareLinkBase):
+    pass
+
+
+class ShareLink(ShareLinkBase, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    token: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(32),
+        unique=True,
+        index=True,
+        max_length=255,
+    )
+    item_id: uuid.UUID = Field(
+        foreign_key="item.id", nullable=False, ondelete="CASCADE"
+    )
+    item: Item | None = Relationship(back_populates="share_links")
+    created_by_id: uuid.UUID = Field(foreign_key="user.id", nullable=False)
+    is_active: bool = True
+
+
+class ShareLinkPublic(ShareLinkBase):
+    id: uuid.UUID
+    token: str
+    item_id: uuid.UUID
+    created_by_id: uuid.UUID
+    is_active: bool
+    created_at: datetime | None = None
+
+
+class ShareLinksPublic(SQLModel):
+    data: list[ShareLinkPublic]
+    count: int
